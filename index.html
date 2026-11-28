@@ -1,0 +1,2753 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="Agent Hub：本地多 Agent 协作工作台。单聊、广播、流水线、并行，项目记忆、知识库、LLM Wiki、真终端、Git 分支管理与 Word / 3D / ZIP 预览，全部在一台本机完成。">
+<title>Agent Hub · 本地多 Agent 工作台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230c1110'/%3E%3Crect x='12' y='12' width='17' height='17' rx='5' fill='%2335e0a1'/%3E%3Crect x='35' y='12' width='17' height='17' rx='5' fill='%23f6f4ee'/%3E%3Crect x='12' y='35' width='17' height='17' rx='5' fill='%23f6f4ee'/%3E%3Crect x='35' y='35' width='17' height='17' rx='5' fill='%2335e0a1'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://miaoda.feishu.cn">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Manrope:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700;900&display=swap">
+<style>
+/* =========================================================
+   Agent Hub — showcase
+   Single-file, no framework, no build step
+   ========================================================= */
+
+:root {
+  --paper: #f6f4ee;
+  --paper-2: #fbfaf6;
+  --paper-3: #ece8dd;
+  --ink: #0d1512;
+  --ink-2: #26332d;
+  --muted: #65716b;
+  --faint: #97a19b;
+  --line: rgba(13, 21, 18, 0.13);
+  --line-strong: rgba(13, 21, 18, 0.24);
+  --mint: #35e0a1;
+  --mint-2: #12b77e;
+  --mint-3: #0b7050;
+  --mint-soft: #dff9ee;
+  --amber: #e8a43a;
+  --amber-soft: #faedcf;
+  --blue: #5e96ff;
+  --blue-soft: #e6efff;
+  --dark: #0b1110;
+  --dark-2: #101917;
+  --dark-3: #16221f;
+  --dark-line: rgba(255, 255, 255, 0.10);
+  --white: #f9fbf9;
+  --shadow: 0 30px 70px rgba(19, 35, 29, 0.16), 0 3px 12px rgba(19, 35, 29, 0.08);
+  --shadow-soft: 0 14px 34px rgba(19, 35, 29, 0.09);
+  --radius: 24px;
+  --radius-sm: 14px;
+  --container: 1240px;
+  --font-body: "Manrope", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-display: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-mono: "Cascadia Code", "SFMono-Regular", "JetBrains Mono", Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4000;
+  opacity: 0.34;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.10'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+::selection { background: var(--mint); color: var(--ink); }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; }
+img, svg { display: block; max-width: 100%; }
+:focus-visible { outline: 2px solid var(--mint-2); outline-offset: 3px; }
+
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 5000;
+  padding: 10px 14px;
+  background: var(--ink);
+  color: var(--white);
+  border-radius: 8px;
+  transform: translateY(-150%);
+  transition: transform .2s ease;
+}
+.skip-link:focus { transform: translateY(0); }
+
+.container { width: min(var(--container), calc(100% - 48px)); margin-inline: auto; }
+
+/* ---------- 顶部导航 ---------- */
+.nav {
+  position: fixed;
+  z-index: 1000;
+  inset: 0 0 auto;
+  height: 74px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid transparent;
+  transition: background .25s ease, border-color .25s ease, backdrop-filter .25s ease;
+}
+.nav.is-scrolled {
+  background: color-mix(in srgb, var(--paper) 82%, transparent);
+  border-bottom-color: var(--line);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+.nav-inner {
+  width: min(var(--container), calc(100% - 48px));
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 30px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  flex: 0 0 auto;
+}
+.brand-mark {
+  width: 33px;
+  height: 33px;
+  border-radius: 9px;
+  background: var(--dark);
+  padding: 7px;
+  box-shadow: 0 6px 16px rgba(13, 21, 18, .16);
+}
+.brand-mark svg { width: 100%; height: 100%; }
+.brand-name {
+  font-weight: 700;
+  letter-spacing: -.025em;
+  font-size: 16px;
+  line-height: 1;
+}
+.brand-name small {
+  display: block;
+  margin-top: 5px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 400;
+  letter-spacing: .16em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.nav-links a { position: relative; padding-block: 10px; }
+.nav-links a::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 100%; bottom: 5px;
+  height: 1px;
+  background: var(--mint-3);
+  transition: right .22s ease;
+}
+.nav-links a:hover::after { right: 0; }
+.nav-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+.version {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: .04em;
+  background: rgba(255,255,255,.32);
+}
+.version i {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--mint-2);
+  box-shadow: 0 0 0 3px rgba(53, 224, 161, .16);
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  cursor: pointer;
+  transition: transform .2s ease, background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn-dark { background: var(--ink); color: var(--white); box-shadow: 0 9px 22px rgba(13, 21, 18, .17); }
+.btn-dark:hover { background: #1a2621; box-shadow: 0 12px 28px rgba(13, 21, 18, .22); }
+.btn-ghost { border-color: var(--line-strong); background: transparent; color: var(--ink); }
+.btn-ghost:hover { background: rgba(255,255,255,.54); border-color: var(--ink); }
+.btn .arrow { width: 14px; height: 14px; transition: transform .2s ease; }
+.btn:hover .arrow { transform: translate(2px, -2px); }
+.nav-toggle { display: none; }
+
+/* ---------- Hero ---------- */
+.hero {
+  position: relative;
+  padding: 154px 0 88px;
+  isolation: isolate;
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  top: -220px; right: -6vw;
+  width: min(920px, 78vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(53,224,161,.22), rgba(53,224,161,.055) 42%, transparent 70%);
+  filter: blur(14px);
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  top: 230px; left: -9vw;
+  width: 380px; height: 380px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(232,164,58,.16), transparent 68%);
+  filter: blur(12px);
+}
+.hero-grid-bg {
+  position: absolute;
+  z-index: -1;
+  inset: 88px 0 0;
+  background-image:
+    linear-gradient(to right, rgba(13,21,18,.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(13,21,18,.055) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(to bottom, rgba(0,0,0,.72), transparent 78%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.72), transparent 78%);
+  pointer-events: none;
+}
+.hero-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr);
+  gap: clamp(40px, 5vw, 78px);
+  align-items: center;
+}
+.hero-copy { position: relative; z-index: 3; }
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 25px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: .17em;
+  text-transform: uppercase;
+  color: var(--mint-3);
+}
+.eyebrow::before {
+  content: "";
+  width: 24px; height: 1px;
+  background: currentColor;
+}
+.eyebrow .live-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--mint-2);
+  box-shadow: 0 0 0 4px rgba(53,224,161,.15);
+  animation: pulse 2.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(53,224,161,.13); }
+  50% { box-shadow: 0 0 0 7px rgba(53,224,161,.03); }
+}
+.hero h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(46px, 7.15vw, 94px);
+  line-height: 1.02;
+  letter-spacing: -.045em;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.hero h1 .line { display: block; }
+.hero h1 .accent-line {
+  position: relative;
+  display: inline-block;
+  color: var(--mint-3);
+  padding-right: .06em;
+}
+.hero h1 .accent-line::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -.07em; right: -.07em; bottom: .08em;
+  height: .18em;
+  border-radius: 4px;
+  background: var(--mint);
+  opacity: .5;
+  transform: rotate(-1.6deg);
+}
+.lead {
+  max-width: 620px;
+  margin: 28px 0 0;
+  font-size: clamp(15px, 1.35vw, 17.5px);
+  line-height: 1.85;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.lead strong { color: var(--ink); font-weight: 650; }
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 34px;
+}
+.hero-note {
+  margin-top: 18px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .04em;
+  color: var(--faint);
+}
+.hero-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  max-width: 620px;
+  margin-top: 45px;
+  border-top: 1px solid var(--line);
+}
+.stat {
+  padding: 18px 14px 0 0;
+  border-right: 1px solid var(--line);
+}
+.stat:last-child { border-right: 0; }
+.stat b {
+  display: block;
+  font-size: 23px;
+  line-height: 1;
+  letter-spacing: -.04em;
+  font-weight: 650;
+}
+.stat span {
+  display: block;
+  margin-top: 8px;
+  font-size: 10.5px;
+  color: var(--muted);
+  letter-spacing: .02em;
+}
+.stat b .unit { font-size: 11px; vertical-align: top; margin-left: 2px; color: var(--muted); font-weight: 500; }
+
+/* ---------- Hero real screenshot ---------- */
+.hero-stage {
+  position: relative;
+  z-index: 2;
+  perspective: 1600px;
+}
+.stage-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 15px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--faint);
+  letter-spacing: .05em;
+}
+.stage-caption::before {
+  content: "";
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--mint-2);
+}
+
+/* ---------- Real screenshots ---------- */
+.real-shot { margin: 0; }
+.real-shot-link {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding: 7px;
+  border-radius: 18px;
+  border: 1px solid rgba(13, 21, 18, .16);
+  background: #0b1110;
+  box-shadow: 0 38px 84px rgba(13, 21, 18, .22), 0 8px 24px rgba(13, 21, 18, .10);
+  text-decoration: none;
+  transition: transform .45s cubic-bezier(.2,.8,.2,1), box-shadow .45s ease;
+}
+.real-shot-link:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 46px 96px rgba(13, 21, 18, .26), 0 12px 30px rgba(13, 21, 18, .12);
+}
+.real-shot-link img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 11px;
+  transition: transform .7s cubic-bezier(.2,.8,.2,1);
+}
+.real-shot-link:hover img { transform: scale(1.012); }
+.real-shot-link::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+  pointer-events: none;
+}
+.shot-zoom, .preview-shot-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  min-height: 25px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(9, 18, 15, .90);
+  border: 1px solid rgba(53, 224, 161, .35);
+  color: #c8fbe3;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: .05em;
+  text-decoration: none;
+  transition: background .2s ease, transform .2s ease;
+}
+.real-shot-link:hover .shot-zoom, .preview-shot:hover .preview-shot-zoom {
+  background: #0d211a;
+  transform: translateY(-1px);
+}
+.shot-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  line-height: 1.5;
+  letter-spacing: .05em;
+  color: var(--muted);
+}
+.shot-caption > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-2);
+}
+.shot-caption i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mint-2);
+}
+.hero-stage .stage-caption { margin-top: 7px; font-size: 8px; }
+
+.product-window {
+  position: relative;
+  border-radius: 19px;
+  background: var(--dark);
+  box-shadow: 0 44px 90px rgba(13, 21, 18, .27), 0 10px 30px rgba(13, 21, 18, .16), 0 1px 0 rgba(255,255,255,.1) inset;
+  overflow: hidden;
+  transform: rotateY(-4deg) rotateX(1.6deg);
+  transform-origin: 60% 40%;
+  transition: transform .5s cubic-bezier(.2,.8,.2,1), box-shadow .5s ease;
+}
+.product-window:hover {
+  transform: rotateY(0) rotateX(0) translateY(-4px);
+  box-shadow: 0 50px 100px rgba(13, 21, 18, .30), 0 10px 30px rgba(13, 21, 18, .16), 0 1px 0 rgba(255,255,255,.1) inset;
+}
+.window-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 45px;
+  padding: 0 16px;
+  background: #0a0f0e;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  color: #8c9a94;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+}
+.traffic { display: flex; gap: 6px; }
+.traffic i {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #34413d;
+}
+.traffic i:nth-child(1) { background: #ff6d5a; opacity: .7; }
+.traffic i:nth-child(2) { background: #ffc454; opacity: .7; }
+.traffic i:nth-child(3) { background: #44df91; opacity: .7; }
+.window-url {
+  flex: 1;
+  text-align: center;
+  padding: 5px 12px;
+  border-radius: 7px;
+  background: rgba(255,255,255,.045);
+  border: 1px solid rgba(255,255,255,.06);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.window-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mint);
+  white-space: nowrap;
+}
+.window-live i {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 7px var(--mint);
+}
+.hub-app {
+  display: grid;
+  grid-template-columns: 174px minmax(0, 1fr);
+  min-height: 486px;
+}
+.hub-rail {
+  padding: 16px 12px 14px;
+  border-right: 1px solid rgba(255,255,255,.075);
+  background: #0d1513;
+}
+.rail-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 6px 15px;
+}
+.rail-mark {
+  width: 24px; height: 24px; border-radius: 7px;
+  background: var(--mint);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  padding: 6px;
+}
+.rail-mark i { border-radius: 2px; background: #092b20; }
+.rail-mark i:nth-child(2), .rail-mark i:nth-child(3) { background: rgba(9,43,32,.46); }
+.rail-title { font-size: 10px; font-weight: 600; letter-spacing: .02em; color: #e7efeb; }
+.rail-sub { display: block; font-family: var(--font-mono); font-size: 7px; color: #67736e; letter-spacing: .08em; margin-top: 2px; }
+.rail-label {
+  margin: 6px 8px 7px;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: .14em;
+  color: #55625d;
+}
+.agent-row {
+  display: grid;
+  grid-template-columns: 26px minmax(0,1fr) 7px;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  transition: background .2s ease;
+}
+.agent-row.active {
+  background: rgba(53,224,161,.075);
+  border-color: rgba(53,224,161,.18);
+}
+.agent-avatar {
+  width: 26px; height: 26px; border-radius: 8px;
+  display: grid; place-items: center;
+  background: #18221f;
+  color: #d7e2dd;
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  letter-spacing: -.02em;
+}
+.agent-row.active .agent-avatar { background: var(--mint); color: #062119; }
+.agent-name { font-size: 9.5px; color: #dbe4df; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-model {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  color: #64716c;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-top: 1px;
+}
+.agent-led { width: 5px; height: 5px; border-radius: 50%; background: #48d18f; box-shadow: 0 0 5px rgba(72,209,143,.7); }
+.agent-led.idle { background: #59635e; box-shadow: none; }
+.rail-project {
+  margin: 15px 7px 0;
+  padding-top: 13px;
+  border-top: 1px solid rgba(255,255,255,.08);
+}
+.mini-line {
+  display: flex; justify-content: space-between; gap: 8px;
+  padding: 4px 0;
+  font-size: 7.5px;
+  color: #78857f;
+}
+.mini-line b { color: #d4dfda; font-weight: 500; font-family: var(--font-mono); font-size: 7px; }
+.workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 17px 18px 13px;
+  background:
+    radial-gradient(500px 300px at 85% 0%, rgba(53,224,161,.08), transparent 70%),
+    #101917;
+}
+.ws-head {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 14px;
+}
+.ws-title { font-size: 9.5px; color: #d9e2de; font-weight: 600; letter-spacing: .02em; }
+.ws-title span { display: block; font-family: var(--font-mono); font-size: 6.5px; color: #69756f; font-weight: 400; margin-top: 2px; }
+.ws-head .ws-badge {
+  margin-left: auto;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: rgba(232,164,58,.12);
+  border: 1px solid rgba(232,164,58,.24);
+  color: #f0bd68;
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  letter-spacing: .02em;
+}
+.ws-head .ws-badge i { display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--amber); margin-right: 4px; vertical-align: 1px; }
+.prompt-card {
+  border-radius: 10px;
+  padding: 11px 12px;
+  background: rgba(255,255,255,.035);
+  border: 1px solid rgba(255,255,255,.08);
+  color: #c8d3ce;
+  font-size: 9px;
+  line-height: 1.6;
+}
+.prompt-card .prompt-kicker {
+  display: flex; align-items: center; gap: 6px;
+  margin-bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  letter-spacing: .12em;
+  color: #718079;
+}
+.prompt-kicker b { color: var(--mint); font-weight: 500; letter-spacing: .08em; }
+.prompt-card .cursor {
+  display: inline-block;
+  width: 5px; height: 11px;
+  margin-left: 2px;
+  vertical-align: -1px;
+  background: var(--mint);
+  animation: blink 1.1s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+.flow-row {
+  display: flex; align-items: center;
+  gap: 8px;
+  margin: 14px 0 12px;
+}
+.flow-node {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,.08);
+  background: #17211e;
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  color: #aab7b1;
+  white-space: nowrap;
+}
+.flow-node.primary { border-color: rgba(53,224,161,.3); background: rgba(53,224,161,.09); color: #b7f8d9; }
+.flow-node.done { color: #88958f; }
+.flow-node .mini-avatar {
+  width: 12px; height: 12px; border-radius: 4px;
+  display: grid; place-items: center;
+  background: #27332e;
+  color: #d6e0db; font-size: 5px; letter-spacing: -.04em;
+}
+.flow-node.primary .mini-avatar { background: var(--mint); color: #062119; }
+.flow-arrow { color: #47534e; font-family: var(--font-mono); font-size: 8px; }
+.output-card {
+  flex: 1;
+  min-height: 150px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.075);
+  background: #0b1110;
+  overflow: hidden;
+}
+.output-head {
+  display: flex; align-items: center; gap: 7px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255,255,255,.065);
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  color: #7b8982;
+}
+.output-head .o-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 5px var(--mint); }
+.output-head b { color: #cfdad5; font-weight: 500; }
+.output-head .o-state { margin-left: auto; color: var(--mint); }
+.output-body {
+  padding: 10px 11px;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  line-height: 1.75;
+  color: #a6b3ad;
+}
+.out-line { display: flex; gap: 8px; }
+.out-line .num { color: #4f5c56; width: 14px; flex: 0 0 auto; }
+.out-line .punc { color: #69766f; }
+.out-line .key { color: #84b8ff; }
+.out-line .str { color: #90e8be; }
+.out-line .warm { color: #e2b36f; }
+.out-line .dim { color: #64716b; }
+.out-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 6px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: rgba(53,224,161,.08);
+  border: 1px solid rgba(53,224,161,.17);
+  color: #93e7c2;
+  font-size: 6px;
+}
+.window-bottom {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 11px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255,255,255,.075);
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  color: #8b9992;
+}
+.bottom-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.08);
+  white-space: nowrap;
+}
+.bottom-chip i { width: 4px; height: 4px; border-radius: 50%; background: var(--mint); }
+.bottom-chip .chip-val { color: #d6e9df; }
+.bottom-chip.amber i { background: var(--amber); }
+.bottom-chip.amber .chip-val { color: #f0bd68; }
+.window-bottom .wb-right { margin-left: auto; display: flex; align-items: center; gap: 5px; color: #5f6c66; }
+.window-bottom .wb-right i { width: 4px; height: 4px; border-radius: 50%; background: #45d18e; }
+.floating-note {
+  position: absolute;
+  right: -24px;
+  bottom: 68px;
+  width: 170px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  background: rgba(251,250,246,.91);
+  border: 1px solid rgba(13,21,18,.12);
+  box-shadow: 0 18px 36px rgba(13,21,18,.16);
+  backdrop-filter: blur(10px);
+  transform: rotate(3.2deg);
+  font-size: 9px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.floating-note b {
+  display: flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: .06em;
+  color: var(--mint-3);
+  margin-bottom: 5px;
+}
+.floating-note b i { width: 5px; height: 5px; border-radius: 50%; background: var(--mint-2); }
+.floating-note .micro { display: block; margin-top: 6px; font-family: var(--font-mono); font-size: 6.5px; color: var(--faint); }
+
+/* ---------- Ticker ---------- */
+.ticker {
+  position: relative;
+  overflow: hidden;
+  border-block: 1px solid var(--line);
+  background: rgba(255,255,255,.24);
+  padding: 15px 0;
+}
+.ticker::before, .ticker::after {
+  content: "";
+  position: absolute; z-index: 2; top: 0; bottom: 0; width: 110px;
+  pointer-events: none;
+}
+.ticker::before { left: 0; background: linear-gradient(to right, var(--paper), transparent); }
+.ticker::after { right: 0; background: linear-gradient(to left, var(--paper), transparent); }
+.ticker-track {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  width: max-content;
+  animation: ticker 34s linear infinite;
+}
+.ticker:hover .ticker-track { animation-play-state: paused; }
+@keyframes ticker { to { transform: translateX(-50%); } }
+.ticker-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 13px;
+  padding: 0 24px;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .09em;
+  color: var(--ink-2);
+}
+.ticker-item i {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--mint-2);
+}
+.ticker-item.dim i { background: var(--amber); }
+.ticker-item span { color: var(--faint); font-size: 8px; letter-spacing: .04em; }
+
+/* ---------- Section primitives ---------- */
+.section { padding: 112px 0; }
+.section-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(280px, .58fr);
+  gap: 40px;
+  align-items: end;
+  padding-bottom: 42px;
+  border-bottom: 1px solid var(--line);
+}
+.section-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 4.6vw, 62px);
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.section-head h2 em {
+  font-style: normal;
+  color: var(--mint-3);
+  position: relative;
+}
+.section-head h2 em::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: .06em;
+  height: .13em; background: rgba(53,224,161,.55); border-radius: 3px;
+}
+.section-head p {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.8;
+  text-wrap: pretty;
+}
+.section-head p strong { color: var(--ink); font-weight: 600; }
+.section-head .head-index {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 17px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: .13em;
+  color: var(--mint-3);
+  text-transform: uppercase;
+}
+.head-index::before { content: ""; width: 18px; height: 1px; background: currentColor; }
+
+/* ---------- Modes ---------- */
+.modes-section { padding-top: 104px; }
+.mode-layout {
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr);
+  gap: 28px;
+  margin-top: 34px;
+}
+.mode-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mode-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 66px;
+  padding: 12px 15px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background .2s ease, border-color .2s ease, transform .2s ease;
+}
+.mode-tab:hover { background: rgba(255,255,255,.44); border-color: var(--line); transform: translateX(2px); }
+.mode-tab[aria-selected="true"] {
+  background: var(--dark);
+  border-color: var(--dark);
+  color: var(--white);
+  box-shadow: 0 12px 26px rgba(13,21,18,.16);
+}
+.mode-tab .tab-index {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--faint);
+  transition: color .2s ease;
+}
+.mode-tab[aria-selected="true"] .tab-index { color: var(--mint); }
+.tab-copy b { display: block; font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
+.tab-copy small { display: block; margin-top: 3px; font-family: var(--font-mono); font-size: 8px; color: var(--faint); letter-spacing: .04em; }
+.mode-tab[aria-selected="true"] .tab-copy small { color: #7c8c85; }
+.tab-arrow { margin-left: auto; opacity: 0; transform: translateX(-5px); transition: .2s ease; color: var(--mint); }
+.mode-tab[aria-selected="true"] .tab-arrow { opacity: 1; transform: translateX(0); }
+.mode-stage {
+  position: relative;
+  min-height: 410px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+}
+.mode-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(13,21,18,.12) 1px, transparent 1px);
+  background-size: 20px 20px;
+  mask-image: linear-gradient(140deg, rgba(0,0,0,.55), transparent 60%);
+  -webkit-mask-image: linear-gradient(140deg, rgba(0,0,0,.55), transparent 60%);
+  pointer-events: none;
+}
+.mode-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 30px 32px;
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity .28s ease, transform .28s ease;
+}
+.mode-panel.is-active { opacity: 1; transform: none; pointer-events: auto; }
+.panel-copy { display: flex; align-items: flex-start; gap: 12px; }
+.panel-copy .p-num {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mint-3);
+  padding-top: 4px;
+}
+.panel-copy h3 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -.025em; font-weight: 650; }
+.panel-copy p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.75; max-width: 520px; }
+.mode-diagram {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 230px;
+  margin-top: 12px;
+}
+.diagram-single { display: flex; align-items: center; gap: 10px; }
+.d-node {
+  min-width: 108px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  box-shadow: 0 7px 18px rgba(13,21,18,.05);
+  text-align: left;
+}
+.d-node b { display: block; font-size: 10px; line-height: 1.2; }
+.d-node small { display: block; margin-top: 4px; font-family: var(--font-mono); font-size: 7px; color: var(--faint); }
+.d-node .d-avatar {
+  width: 24px; height: 24px; border-radius: 7px;
+  display: grid; place-items: center;
+  margin-bottom: 7px;
+  background: var(--mint-soft);
+  color: var(--mint-3);
+  font-family: var(--font-mono);
+  font-size: 7px;
+}
+.d-node.dark {
+  background: var(--dark);
+  border-color: var(--dark);
+  color: var(--white);
+  box-shadow: 0 12px 28px rgba(13,21,18,.15);
+}
+.d-node.dark small { color: #84938d; }
+.d-node.dark .d-avatar { background: var(--mint); color: #062119; }
+.d-arrow {
+  display: flex; align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mint-3);
+}
+.d-arrow .line {
+  width: 48px; height: 1px;
+  background: linear-gradient(to right, rgba(18,183,126,.3), var(--mint-2));
+}
+.d-arrow .tri { width: 0; height: 0; border-top: 3px solid transparent; border-bottom: 3px solid transparent; border-left: 5px solid var(--mint-2); }
+.diagram-broadcast { width: min(100%, 540px); }
+.broadcast-top { display: flex; justify-content: center; margin-bottom: 20px; }
+.broadcast-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
+.d-node.mini { min-width: 0; padding: 10px 11px; }
+.d-node.mini b { font-size: 9px; }
+.d-node.mini small { font-size: 6.5px; }
+.d-node.mini .d-avatar { width: 20px; height: 20px; font-size: 6px; margin-bottom: 5px; }
+.diagram-pipeline { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; justify-content: center; }
+.diagram-parallel { width: min(100%, 540px); }
+.parallel-top { display: flex; justify-content: center; margin-bottom: 16px; }
+.parallel-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; position: relative; }
+.parallel-grid::before {
+  content: "";
+  position: absolute;
+  left: 8%; right: 8%; top: -17px;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--line-strong), transparent);
+}
+.parallel-grid .d-node { position: relative; }
+.parallel-grid .d-node::before {
+  content: "";
+  position: absolute;
+  top: -17px; left: 50%;
+  width: 1px; height: 17px;
+  background: var(--line-strong);
+}
+.mode-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--faint);
+}
+.mode-foot .mf-left { display: flex; align-items: center; gap: 7px; }
+.mode-foot i { width: 5px; height: 5px; border-radius: 50%; background: var(--mint-2); }
+.mode-foot b { color: var(--mint-3); font-weight: 500; }
+
+/* ---------- Real interface proof ---------- */
+.proof-section { padding-top: 104px; padding-bottom: 106px; }
+.proof-gallery {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, .9fr);
+  gap: 20px;
+  align-items: start;
+  margin-top: 44px;
+}
+.proof-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+  margin-top: 20px;
+}
+.proof-option .proof-media { padding: 5px; border-radius: 15px; }
+.proof-option .proof-media img {
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 9px;
+}
+.proof-card { display: flex; flex-direction: column; min-width: 0; margin: 0; }
+.proof-media {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding: 7px;
+  border-radius: 18px;
+  border: 1px solid var(--line-strong);
+  background: #fbfaf6;
+  box-shadow: var(--shadow-soft);
+  text-decoration: none;
+}
+.proof-media img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 11px;
+  transition: transform .6s cubic-bezier(.2,.8,.2,1);
+}
+.proof-main .proof-media img { object-fit: cover; object-position: center top; }
+.proof-side .proof-media img { object-fit: cover; object-position: center top; }
+.proof-media:hover img { transform: scale(1.014); }
+.proof-media::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+  pointer-events: none;
+}
+.proof-badge {
+  position: absolute;
+  z-index: 2;
+  left: 13px;
+  bottom: 13px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 25px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(8, 16, 13, .88);
+  border: 1px solid rgba(53, 224, 161, .28);
+  color: #c9f9e2;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: .06em;
+}
+.proof-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin-top: 11px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  line-height: 1.5;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+.proof-meta b { color: var(--ink-2); font-weight: 500; }
+.proof-note {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 16px 17px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(13, 21, 18, .035);
+}
+.proof-note .pn-kicker {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: .07em;
+  color: var(--mint-3);
+}
+.proof-note p { margin: 0; font-size: 10.5px; line-height: 1.7; color: var(--muted); }
+.proof-note strong { color: var(--ink); font-weight: 650; }
+
+/* ---------- Bento ---------- */
+.bento {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 18px;
+  margin-top: 34px;
+}
+.feat {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  padding: 28px 28px 25px;
+  box-shadow: 0 5px 20px rgba(13,21,18,.035);
+  transition: transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s ease, border-color .35s ease;
+}
+.feat:hover { transform: translateY(-4px); border-color: var(--line-strong); box-shadow: var(--shadow-soft); }
+.feat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.feat-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: .11em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.feat-kicker i { width: 5px; height: 5px; border-radius: 50%; background: var(--mint-2); }
+.feat-number {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--faint);
+}
+.feat h3 {
+  margin: 0;
+  font-size: clamp(19px, 1.9vw, 25px);
+  line-height: 1.3;
+  letter-spacing: -.03em;
+  font-weight: 650;
+}
+.feat p {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.75;
+  max-width: 520px;
+}
+.feat-memory { grid-column: span 7; min-height: 402px; background: var(--dark); border-color: var(--dark); color: var(--white); }
+.feat-memory .feat-kicker { color: #80908a; }
+.feat-memory .feat-number { color: #62716b; }
+.feat-memory p { color: #8d9c95; }
+.feat-memory h3 { color: var(--white); }
+.knowledge-graph {
+  position: relative;
+  height: 198px;
+  margin-top: 16px;
+}
+.k-graph-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.k-graph-svg path { fill: none; stroke: rgba(53,224,161,.36); stroke-width: 1; stroke-dasharray: 4 5; }
+.k-node {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,.13);
+  background: #121d1a;
+  color: #d6e3dd;
+  font-size: 8.5px;
+  box-shadow: 0 8px 20px rgba(0,0,0,.18);
+  white-space: nowrap;
+}
+.k-node.central {
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 10px 15px;
+  background: var(--mint);
+  border-color: var(--mint);
+  color: #062119;
+  font-weight: 650;
+  box-shadow: 0 0 0 6px rgba(53,224,161,.09), 0 0 28px rgba(53,224,161,.22);
+}
+.k-node .k-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--mint); }
+.k-node.central .k-dot { background: #062119; }
+.k-node.n1 { left: 4%; top: 12%; }
+.k-node.n2 { right: 2%; top: 15%; }
+.k-node.n3 { left: 1%; bottom: 6%; }
+.k-node.n4 { right: 4%; bottom: 4%; }
+.k-node small { color: #82928b; font-family: var(--font-mono); font-size: 6.5px; }
+.k-node.central small { color: rgba(6,33,25,.63); }
+.graph-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.graph-tag {
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.12);
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  color: #899892;
+  letter-spacing: .04em;
+}
+.graph-tag.hot { color: #a7f1cd; border-color: rgba(53,224,161,.26); background: rgba(53,224,161,.07); }
+
+.feat-terminal { grid-column: span 5; background: var(--paper-2); }
+.terminal-mock {
+  margin-top: 17px;
+  border-radius: 12px;
+  background: #0a100f;
+  color: #adbbb5;
+  overflow: hidden;
+  box-shadow: 0 14px 30px rgba(13,21,18,.16);
+}
+.terminal-mock .term-head {
+  display: flex; align-items: center; gap: 7px;
+  padding: 9px 11px;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  color: #718079;
+  font-family: var(--font-mono);
+  font-size: 7px;
+}
+.term-head .t-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--mint); }
+.term-head .t-title { color: #aebbb5; }
+.term-head .t-mode { margin-left: auto; color: #5c6963; }
+.terminal-mock .term-body {
+  padding: 13px 13px 14px;
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  line-height: 1.7;
+}
+.term-line { display: flex; gap: 7px; white-space: nowrap; }
+.term-line .t-prompt { color: var(--mint); }
+.term-line .t-cmd { color: #dce7e2; }
+.term-line .t-arg { color: #82b8ff; }
+.term-line .t-res { color: #79cbaa; }
+.term-line .t-dim { color: #5d6b65; }
+.term-caret { display: inline-block; width: 5px; height: 9px; background: var(--mint); vertical-align: -1px; animation: blink 1.2s steps(1) infinite; }
+.term-note {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: .03em;
+}
+.term-note i { width: 5px; height: 5px; border-radius: 50%; background: var(--mint-2); }
+
+.feat-preview { grid-column: span 5; min-height: 326px; }
+.preview-visual {
+  position: relative;
+  height: 166px;
+  margin-top: 14px;
+  border-radius: 12px;
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, rgba(53,224,161,.12), transparent 45%),
+    linear-gradient(315deg, rgba(94,150,255,.12), transparent 50%),
+    #101917;
+  border: 1px solid rgba(13,21,18,.08);
+}
+.preview-visual::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(255,255,255,.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255,255,255,.05) 1px, transparent 1px);
+  background-size: 18px 18px;
+  mask-image: radial-gradient(ellipse at 60% 50%, #000, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at 60% 50%, #000, transparent 75%);
+}
+.cube-svg {
+  position: absolute;
+  left: 56%; top: 50%;
+  width: 116px;
+  height: 116px;
+  transform: translate(-50%, -50%);
+  transition: transform .5s cubic-bezier(.2,.8,.2,1);
+  filter: drop-shadow(0 0 18px rgba(53,224,161,.16));
+}
+.feat:hover .cube-svg { transform: translate(-50%, -50%) rotate(-8deg) scale(1.06); }
+.doc-mini {
+  position: absolute;
+  left: 27px; top: 29px;
+  width: 86px; height: 108px;
+  border-radius: 6px;
+  background: #fdfbf5;
+  box-shadow: 0 12px 26px rgba(0,0,0,.18), 0 0 0 1px rgba(255,255,255,.1);
+  transform: rotate(-4deg);
+  padding: 12px 10px;
+}
+.doc-mini::before {
+  content: ""; display: block;
+  width: 29px; height: 4px; border-radius: 2px;
+  background: #c9c5b8;
+  margin-bottom: 10px;
+}
+.doc-mini i {
+  display: block; height: 2px; margin-bottom: 6px;
+  background: #dedad0;
+  border-radius: 2px;
+}
+.doc-mini i:nth-child(2) { width: 70%; }
+.doc-mini i:nth-child(3) { width: 88%; }
+.doc-mini i:nth-child(4) { width: 55%; }
+.doc-mini .doc-accent {
+  height: 3px; width: 63%;
+  margin-top: 10px;
+  background: var(--mint-2);
+}
+.preview-tags {
+  position: absolute;
+  left: 18px; bottom: 14px;
+  display: flex; gap: 6px;
+}
+.preview-tags span {
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: rgba(9,18,15,.64);
+  border: 1px solid rgba(255,255,255,.11);
+  color: #bac8c1;
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  letter-spacing: .04em;
+}
+.preview-tags span.hot { color: #9eebc6; border-color: rgba(53,224,161,.3); }
+
+.preview-shot {
+  position: relative;
+  margin-top: 14px;
+  padding: 6px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(13, 21, 18, .12);
+  background: #fbfaf6;
+}
+.preview-shot-link { display: block; position: relative; }
+.preview-shot img {
+  display: block;
+  width: 100%;
+  height: 212px;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: center top;
+  transition: transform .55s cubic-bezier(.2,.8,.2,1);
+}
+.preview-shot:hover img { transform: scale(1.018); }
+.preview-shot::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 8px;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(7, 14, 11, .30), transparent 34%);
+}
+.preview-shot-tag {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(9, 18, 15, .86);
+  border: 1px solid rgba(255, 255, 255, .14);
+  color: #c9f9e2;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: .04em;
+}
+.preview-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 11px;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  color: var(--faint);
+}
+.preview-caption i { width: 4px; height: 4px; border-radius: 50%; background: var(--mint-2); }
+
+.feat-balance { grid-column: span 4; min-height: 326px; background: #f4ead4; border-color: rgba(232,164,58,.24); }
+.feat-balance .feat-kicker { color: #8a6a2c; }
+.feat-balance .feat-kicker i { background: var(--amber); }
+.feat-balance p { color: #796b50; }
+.balance-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+}
+.ball-chip {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 11px;
+  border-radius: 9px;
+  background: rgba(255,255,255,.55);
+  border: 1px solid rgba(122,93,39,.16);
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  color: #6d6046;
+}
+.ball-dot { width: 5px; height: 5px; border-radius: 50%; background: #c39243; }
+.ball-chip .ball-name { color: #4a402f; }
+.ball-chip .ball-val { margin-left: auto; color: #88651f; }
+.ball-chip .ball-val.dim { color: #a39a87; font-size: 6.5px; }
+.ball-chip.mint { background: rgba(53,224,161,.11); border-color: rgba(18,183,126,.18); }
+.ball-chip.mint .ball-dot { background: var(--mint-2); }
+.ball-chip.mint .ball-val { color: var(--mint-3); }
+.balance-rule {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 15px; padding-top: 12px;
+  border-top: 1px solid rgba(122,93,39,.16);
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  color: #8f7b57;
+}
+.balance-rule i { width: 5px; height: 5px; border-radius: 50%; background: var(--mint-2); }
+
+.feat-local { grid-column: span 3; min-height: 326px; background: var(--mint-soft); border-color: rgba(18,183,126,.22); }
+.feat-local .feat-kicker { color: var(--mint-3); }
+.feat-local p { color: #4f6d61; }
+.local-address {
+  margin-top: 25px;
+  padding: 14px 13px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.54);
+  border: 1px solid rgba(18,183,126,.2);
+}
+.local-address small {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  letter-spacing: .12em;
+  color: #77a390;
+}
+.local-address b {
+  display: block;
+  margin-top: 5px;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: -.04em;
+  color: var(--mint-3);
+}
+.local-address b span { color: #9ab7aa; }
+.local-rings {
+  position: relative;
+  width: 100%;
+  height: 86px;
+  margin-top: 13px;
+}
+.local-rings span {
+  position: absolute;
+  left: 50%; top: 50%;
+  border: 1px solid rgba(18,183,126,.23);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.local-rings span:nth-child(1) { width: 28px; height: 28px; background: rgba(53,224,161,.18); }
+.local-rings span:nth-child(2) { width: 56px; height: 56px; }
+.local-rings span:nth-child(3) { width: 86px; height: 86px; border-style: dashed; opacity: .75; }
+.local-rings b {
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-mono);
+  font-size: 6px;
+  color: var(--mint-3);
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+
+.feat-git {
+  grid-column: span 12;
+  min-height: 302px;
+  background: var(--dark);
+  border-color: var(--dark);
+  color: var(--white);
+}
+.feat-git::before {
+  content: "";
+  position: absolute;
+  width: 460px; height: 460px;
+  right: -90px; top: -210px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(53,224,161,.16), transparent 68%);
+  pointer-events: none;
+}
+.feat-git .feat-kicker { color: #80908a; }
+.feat-git .feat-kicker i { background: var(--mint); }
+.feat-git .feat-number { color: #62716b; }
+.feat-git h3 { color: var(--white); }
+.feat-git p { color: #8d9c95; }
+.git-feature-layout {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr);
+  gap: 46px;
+  align-items: center;
+  margin-top: 12px;
+}
+.git-copy p { max-width: 390px; }
+.git-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+.git-tag {
+  padding: 4px 7px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  letter-spacing: .05em;
+  color: #82938b;
+}
+.git-tag.on { border-color: rgba(53,224,161,.24); color: #83dcb8; background: rgba(53,224,161,.06); }
+.git-board {
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.012));
+  box-shadow: 0 18px 40px rgba(0,0,0,.22);
+  padding: 12px 13px 10px;
+  font-family: var(--font-mono);
+}
+.git-board-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 2px 9px;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+.git-board-branch { font-size: 9.5px; color: var(--mint); }
+.git-board-meta { margin-left: auto; font-size: 6.5px; color: #71817a; white-space: nowrap; }
+.git-board-sub {
+  margin: 10px 2px 4px;
+  font-size: 6px;
+  letter-spacing: .1em;
+  color: #6b7b74;
+}
+.git-row {
+  display: flex; align-items: center; gap: 7px;
+  min-height: 24px;
+  padding: 0 7px;
+  border-radius: 5px;
+  color: #9bada5;
+  font-size: 7.5px;
+}
+.git-row.current { background: rgba(53,224,161,.095); color: #d6f9e8; }
+.git-row .gr-name {
+  min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.git-row .gr-tag {
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid rgba(53,224,161,.22);
+  border-radius: 3px;
+  color: #77d4b1;
+  font-size: 5.8px;
+}
+.git-row .gr-actions {
+  flex: none;
+  margin-left: auto;
+  color: #6e8179;
+  font-size: 6.5px;
+  white-space: nowrap;
+}
+.git-row.current .gr-actions { color: #6faa94; }
+
+/* ---------- Pipeline ---------- */
+.pipeline-section {
+  background: var(--dark);
+  color: var(--white);
+  position: relative;
+  overflow: hidden;
+}
+.pipeline-section::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(700px 380px at 78% 10%, rgba(53,224,161,.11), transparent 70%),
+    radial-gradient(400px 300px at 8% 80%, rgba(232,164,58,.07), transparent 70%);
+  pointer-events: none;
+}
+.pipeline-section .container { position: relative; z-index: 1; }
+.pipeline-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(260px, .56fr);
+  gap: 44px;
+  align-items: end;
+  padding-bottom: 38px;
+  border-bottom: 1px solid rgba(255,255,255,.12);
+}
+.pipeline-head .head-index { color: var(--mint); }
+.pipeline-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 4.4vw, 58px);
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  font-weight: 600;
+}
+.pipeline-head h2 em { font-style: normal; color: var(--mint); }
+.pipeline-head p { margin: 0; color: #8e9c96; font-size: 13px; line-height: 1.8; }
+.flow-steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin-top: 28px;
+  border-left: 1px solid rgba(255,255,255,.13);
+}
+.flow-step {
+  position: relative;
+  padding: 10px 18px 4px 20px;
+  border-right: 1px solid rgba(255,255,255,.13);
+}
+.flow-step::before {
+  content: "";
+  position: absolute;
+  left: -4px; top: 16px;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 0 4px rgba(53,224,161,.10);
+}
+.flow-step:nth-child(5)::before { background: var(--amber); box-shadow: 0 0 0 4px rgba(232,164,58,.10); }
+.flow-step .step-num {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: #62716b;
+  letter-spacing: .1em;
+}
+.flow-step b {
+  display: block;
+  margin-top: 11px;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.flow-step p {
+  margin: 6px 0 0;
+  font-size: 10px;
+  line-height: 1.7;
+  color: #80908a;
+}
+.pipeline-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(280px, .75fr);
+  gap: 22px;
+  margin-top: 30px;
+}
+.code-card {
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,.11);
+  background: #080c0b;
+  overflow: hidden;
+}
+.code-head {
+  display: flex; align-items: center; gap: 9px;
+  padding: 12px 15px;
+  border-bottom: 1px solid rgba(255,255,255,.09);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: #728079;
+}
+.code-head .c-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 5px var(--mint); }
+.code-head .c-file { color: #b7c4be; }
+.code-head .c-lang { margin-left: auto; color: #58655f; }
+.code-body {
+  padding: 19px 18px 21px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.75;
+  color: #aab8b1;
+  overflow-x: auto;
+}
+.code-body .c-com { color: #56635d; }
+.code-body .c-key { color: #83b7ff; }
+.code-body .c-str { color: #8be1b8; }
+.code-body .c-num { color: #e3b372; }
+.code-body .c-fn { color: #d7a6ff; }
+.pipeline-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+}
+.side-note {
+  padding: 19px 20px;
+  border-radius: 14px;
+  border: 1px solid rgba(255,255,255,.11);
+  background: rgba(255,255,255,.035);
+}
+.side-note .sn-label {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: .12em;
+  color: #62716b;
+}
+.side-note b {
+  display: block;
+  margin-top: 10px;
+  font-size: 16px;
+  line-height: 1.3;
+  letter-spacing: -.02em;
+}
+.side-note p { margin: 6px 0 0; font-size: 10px; line-height: 1.75; color: #81908a; }
+.side-note .mini-pills { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 12px; }
+.side-note .mini-pills span {
+  padding: 4px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.12);
+  font-family: var(--font-mono);
+  font-size: 6px;
+  color: #95a49d;
+}
+.side-note.accent { background: rgba(53,224,161,.07); border-color: rgba(53,224,161,.2); }
+.side-note.accent b { color: #bdf6dc; }
+.side-note.accent p { color: #8aa59a; }
+
+/* ---------- Quick start ---------- */
+.start-section { padding-top: 0; }
+.start-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(300px, .75fr);
+  gap: 38px;
+  padding: clamp(36px, 5vw, 66px);
+  border-radius: 30px;
+  background:
+    radial-gradient(500px 320px at 85% 25%, rgba(53,224,161,.18), transparent 65%),
+    var(--dark);
+  color: var(--white);
+  overflow: hidden;
+  box-shadow: 0 28px 70px rgba(13,21,18,.22);
+}
+.start-card::before {
+  content: "HUB";
+  position: absolute;
+  right: -14px; bottom: -60px;
+  font-family: var(--font-mono);
+  font-size: 230px;
+  font-weight: 700;
+  letter-spacing: -.08em;
+  color: rgba(255,255,255,.025);
+  pointer-events: none;
+}
+.start-copy { position: relative; z-index: 2; }
+.start-copy .head-index { color: var(--mint); }
+.start-copy h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 4.3vw, 55px);
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  font-weight: 600;
+}
+.start-copy p { max-width: 480px; margin: 17px 0 0; color: #8d9c96; font-size: 13px; line-height: 1.8; }
+.start-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+.btn-mint { background: var(--mint); color: #062119; box-shadow: 0 10px 24px rgba(53,224,161,.2); }
+.btn-mint:hover { background: #4be7ae; box-shadow: 0 14px 30px rgba(53,224,161,.26); }
+.btn-dark-ghost { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.16); color: #e2ebe6; }
+.btn-dark-ghost:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.3); }
+.start-terminal {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+  border-radius: 15px;
+  border: 1px solid rgba(255,255,255,.13);
+  background: #080d0b;
+  overflow: hidden;
+  box-shadow: 0 24px 50px rgba(0,0,0,.22);
+}
+.start-terminal .term-head {
+  display: flex; align-items: center; gap: 7px;
+  padding: 11px 13px;
+  border-bottom: 1px solid rgba(255,255,255,.09);
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  color: #6c7a73;
+}
+.start-terminal .term-head .t-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--mint); }
+.start-terminal .term-head .t-title { color: #adb9b3; }
+.start-terminal .term-body {
+  padding: 19px 17px 21px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 1.9;
+  color: #a9b6af;
+}
+.start-terminal .term-body .line { display: flex; gap: 8px; white-space: nowrap; }
+.start-terminal .term-body .p { color: var(--mint); }
+.start-terminal .term-body .c { color: #dbe6e1; }
+.start-terminal .term-body .a { color: #83b7ff; }
+.start-terminal .term-body .r { color: #8be1b8; }
+.start-terminal .term-body .d { color: #56635d; }
+.start-terminal .term-body .cursor { display: inline-block; width: 5px; height: 10px; background: var(--mint); vertical-align: -1px; animation: blink 1.2s steps(1) infinite; }
+.copy-line {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px;
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255,255,255,.09);
+}
+.copy-line span { font-family: var(--font-mono); font-size: 6.5px; color: #55625c; }
+.copy-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.13);
+  background: rgba(255,255,255,.05);
+  color: #9caaa3;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  cursor: pointer;
+  transition: .2s ease;
+}
+.copy-btn:hover { color: var(--mint); border-color: rgba(53,224,161,.32); }
+.copy-btn[data-copied="true"] { color: var(--mint); border-color: rgba(53,224,161,.32); background: rgba(53,224,161,.08); }
+.start-checklist {
+  display: flex; flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 18px;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  color: #6b7a73;
+}
+.start-checklist span { display: inline-flex; align-items: center; gap: 6px; }
+.start-checklist i { width: 4px; height: 4px; border-radius: 50%; background: var(--mint); }
+
+/* ---------- Footer ---------- */
+.footer {
+  padding: 56px 0 34px;
+}
+.footer-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 30px;
+  padding-bottom: 36px;
+  border-bottom: 1px solid var(--line);
+}
+.footer-brand { display: flex; align-items: center; gap: 12px; }
+.footer-brand .brand-mark { width: 32px; height: 32px; }
+.footer-brand b { display: block; font-size: 14px; line-height: 1.2; letter-spacing: -.02em; }
+.footer-brand small { display: block; margin-top: 5px; font-family: var(--font-mono); font-size: 7.5px; color: var(--faint); letter-spacing: .08em; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 18px 24px; font-size: 11px; color: var(--muted); }
+.footer-links a:hover { color: var(--ink); }
+.footer-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-top: 20px;
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  color: var(--faint);
+  letter-spacing: .04em;
+}
+.footer-meta .f-status { display: inline-flex; align-items: center; gap: 6px; }
+.footer-meta .f-status i { width: 5px; height: 5px; border-radius: 50%; background: var(--mint-2); }
+
+/* ---------- Reveal ---------- */
+.reveal { opacity: 1; transform: none; }
+.reveal.is-visible { animation: reveal-rise .7s cubic-bezier(.2,.8,.2,1) both; }
+.reveal[data-delay="1"] { animation-delay: .08s; }
+.reveal[data-delay="2"] { animation-delay: .16s; }
+.reveal[data-delay="3"] { animation-delay: .24s; }
+.reveal[data-delay="4"] { animation-delay: .32s; }
+@keyframes reveal-rise {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1080px) {
+  .hero-layout { grid-template-columns: 1fr; gap: 56px; }
+  .hero-stats { max-width: 100%; }
+  .hero-stage { width: min(680px, 100%); }
+  .product-window { transform: none; }
+  .section-head, .pipeline-head { grid-template-columns: 1fr; gap: 24px; }
+  .mode-layout { grid-template-columns: 1fr; }
+  .mode-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .mode-tab { min-height: 76px; padding: 12px 12px; }
+  .mode-tab .tab-copy small { display: none; }
+  .mode-tab .tab-arrow { display: none; }
+  .mode-stage { min-height: 390px; }
+  .bento { grid-template-columns: repeat(6, 1fr); }
+  .feat-memory { grid-column: span 6; }
+  .feat-terminal { grid-column: span 3; }
+  .feat-preview { grid-column: span 3; }
+  .feat-balance { grid-column: span 3; }
+  .feat-local { grid-column: span 3; }
+  .feat-git { grid-column: span 6; }
+  .git-feature-layout { grid-template-columns: 1fr; gap: 20px; }
+  .pipeline-body { grid-template-columns: 1fr; }
+  .pipeline-side { display: grid; grid-template-columns: 1fr 1fr; }
+  .start-card { grid-template-columns: 1fr; }
+  .footer-main { flex-direction: column; gap: 22px; }
+}
+
+@media (max-width: 900px) {
+  .nav-links { display: none; }
+  .proof-gallery { grid-template-columns: 1fr; gap: 28px; }
+  .proof-grid { grid-template-columns: 1fr; gap: 28px; margin-top: 28px; }
+  .proof-option .proof-media img { aspect-ratio: auto; }
+  .proof-main .proof-media img, .proof-side .proof-media img { height: auto; }
+  .nav-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-left: auto;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255,255,255,.5);
+    cursor: pointer;
+  }
+  .nav-toggle span, .nav-toggle span::before, .nav-toggle span::after {
+    display: block;
+    width: 13px;
+    height: 1px;
+    background: var(--ink);
+    content: "";
+  }
+  .nav-toggle span { position: relative; }
+  .nav-toggle span::before { position: absolute; top: -4px; }
+  .nav-toggle span::after { position: absolute; top: 4px; }
+  .nav.nav-open .nav-links {
+    display: flex;
+    position: absolute;
+    top: calc(100% + 7px);
+    left: 14px;
+    right: 14px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    margin: 0;
+    padding: 9px 15px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: rgba(251,250,246,.96);
+    box-shadow: var(--shadow-soft);
+    backdrop-filter: blur(16px);
+  }
+  .nav.nav-open .nav-links a {
+    width: 100%;
+    padding: 11px 4px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .nav.nav-open .nav-links a:last-child { border-bottom: 0; }
+}
+
+@media (max-width: 760px) {
+  .container { width: calc(100% - 28px); }
+  .nav { height: 64px; }
+  .nav-inner { width: calc(100% - 28px); gap: 12px; }
+  .nav-meta .version { display: none; }
+  .nav-meta .btn { min-height: 36px; padding: 0 13px; font-size: 11.5px; }
+  .nav-toggle {
+    display: inline-grid; place-items: center;
+    width: 36px; height: 36px;
+    margin-left: auto;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255,255,255,.5);
+    cursor: pointer;
+  }
+  .nav-toggle span, .nav-toggle span::before, .nav-toggle span::after {
+    width: 13px; height: 1px; background: var(--ink); display: block; position: relative;
+    content: "";
+  }
+  .nav-toggle span::before { position: absolute; top: -4px; }
+  .nav-toggle span::after { position: absolute; top: 4px; }
+  .brand-name small { display: none; }
+  .hero { padding: 112px 0 64px; }
+  .hero h1 { font-size: clamp(42px, 12.4vw, 62px); }
+  .lead { font-size: 14px; }
+  .hero-copy .eyebrow { font-size: 9px; }
+  .hero-stats { grid-template-columns: repeat(2, 1fr); }
+  .stat:nth-child(2) { border-right: 0; }
+  .stat { padding: 14px 10px 14px 0; border-bottom: 1px solid var(--line); }
+  .stat:nth-child(3) { padding-left: 0; }
+  .hero-stage { width: 100%; }
+  .hub-app { grid-template-columns: 1fr; }
+  .hub-rail { display: none; }
+  .workspace { min-height: 445px; padding: 15px 14px 12px; }
+  .window-bottom .wb-right { display: none; }
+  .floating-note { display: none; }
+  .section { padding: 80px 0; }
+  .section-head h2, .pipeline-head h2, .start-copy h2 { font-size: clamp(31px, 9vw, 44px); }
+  .section-head p, .pipeline-head p { font-size: 12.5px; }
+  .mode-tabs { grid-template-columns: 1fr 1fr; }
+  .mode-tab { min-height: 63px; }
+  .mode-panel { padding: 22px 18px; }
+  .mode-stage { min-height: 470px; }
+  .diagram-single { flex-direction: column; }
+  .d-arrow { transform: rotate(90deg); }
+  .d-arrow .line { width: 28px; }
+  .broadcast-grid, .parallel-grid { grid-template-columns: 1fr; }
+  .broadcast-grid .d-node::before, .parallel-grid .d-node::before { display: none; }
+  .parallel-grid::before { display: none; }
+  .mode-foot { font-size: 7px; flex-wrap: wrap; }
+  .bento { grid-template-columns: 1fr; }
+  .feat-memory, .feat-terminal, .feat-preview, .feat-balance, .feat-local, .feat-git { grid-column: auto; }
+  .feat-memory { min-height: 420px; }
+  .feat-memory .knowledge-graph { height: 220px; }
+  .knowledge-graph .k-node { font-size: 7.5px; padding: 6px 8px; }
+  .knowledge-graph .k-node.central { font-size: 9px; padding: 8px 10px; }
+  .knowledge-graph .k-node small { display: none; }
+  .feat { padding: 23px 22px; }
+  .flow-steps { grid-template-columns: 1fr; border-left: 0; }
+  .flow-step { border-right: 0; border-top: 1px solid rgba(255,255,255,.12); padding: 14px 0 14px 20px; }
+  .flow-step:first-child { border-top: 0; }
+  .flow-step::before { top: 20px; }
+  .pipeline-side { grid-template-columns: 1fr; }
+  .start-card { padding: 31px 21px; border-radius: 23px; }
+  .start-terminal .term-body { font-size: 8px; }
+  .footer-meta { flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+@media (max-width: 430px) {
+  .hero h1 { font-size: clamp(40px, 10.8vw, 44px); }
+  .hero-actions .btn { width: 100%; }
+  .hero-stats { grid-template-columns: 1fr 1fr; }
+  .mode-tabs { grid-template-columns: 1fr 1fr; }
+  .mode-tab { min-height: 58px; gap: 8px; padding: 10px; }
+  .tab-copy small { font-size: 7px; letter-spacing: .08em; }
+  .mode-stage { min-height: 515px; }
+  .window-bar { gap: 7px; padding: 0 10px; }
+  .window-url { font-size: 7px; }
+  .workspace { min-height: 430px; }
+  .out-line { font-size: 6.2px; }
+  .flow-row { gap: 5px; flex-wrap: wrap; }
+  .flow-node { font-size: 5.8px; padding: 4px 6px; }
+  .flow-node .mini-avatar { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .reveal { opacity: 1; transform: none; }
+  .ticker-track { animation: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+
+<header class="nav" id="siteNav">
+  <div class="nav-inner">
+    <a class="brand" href="#top" aria-label="Agent Hub 首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64"><rect x="9" y="9" width="19" height="19" rx="6" fill="#35e0a1"/><rect x="36" y="9" width="19" height="19" rx="6" fill="#f6f4ee"/><rect x="9" y="36" width="19" height="19" rx="6" fill="#f6f4ee"/><rect x="36" y="36" width="19" height="19" rx="6" fill="#35e0a1"/></svg>
+      </span>
+      <span class="brand-name">Agent Hub<small>local workbench</small></span>
+    </a>
+    <nav class="nav-links" aria-label="页面导航">
+      <a href="#modes">协作方式</a>
+      <a href="#interface">真实界面</a>
+      <a href="#capabilities">能力</a>
+      <a href="#pipeline">工作链路</a>
+      <a href="#start">开始使用</a>
+    </nav>
+    <div class="nav-meta">
+      <span class="version"><i></i>v0.1.0</span>
+      <a class="btn btn-dark" href="http://127.0.0.1:7788" target="_blank" rel="noopener">打开工作台
+        <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+      <button class="nav-toggle" id="navToggle" type="button" aria-label="展开导航" aria-expanded="false"><span></span></button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="hero-grid-bg" aria-hidden="true"></div>
+    <div class="container hero-layout">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="live-dot"></span>LOCAL-FIRST · MULTI-AGENT WORKBENCH</p>
+        <h1>
+          <span class="line">把多个 Agent，</span>
+          <span class="line"><span class="accent-line">收进一个</span>工作台。</span>
+        </h1>
+        <p class="lead">
+          单聊、广播、流水线、并行。让 Claude Code、CodeBuddy、DeepSeek、Trae 与自定义 CLI
+          在同一条任务链上协作，<strong>项目记忆、文件预览、Git 分支与真实状态全部留在本机</strong>。
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-dark" href="http://127.0.0.1:7788" target="_blank" rel="noopener">进入本地工作台
+            <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="btn btn-ghost" href="#modes">看它如何工作
+            <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+        </div>
+        <p class="hero-note">仅监听 127.0.0.1 · 不需要云端中转 · 原生 HTML / CSS / JS</p>
+        <div class="hero-stats" aria-label="项目数据">
+          <div class="stat"><b>4<span class="unit">种</span></b><span>协作模式</span></div>
+          <div class="stat"><b>7<span class="unit">+</span></b><span>Agent 入口</span></div>
+          <div class="stat"><b>100<span class="unit">%</span></b><span>本地数据</span></div>
+          <div class="stat"><b>0<span class="unit">个</span></b><span>云端中转</span></div>
+        </div>
+      </div>
+
+      <div class="hero-stage">
+        <!-- 真实 Hub 主工作区截图；点击图片打开原图 -->
+        <figure class="real-shot">
+          <a class="real-shot-link" href="assets/hub-workspace.jpg" target="_blank" rel="noopener" aria-label="打开 Agent Hub 主工作区真实截图原图">
+            <img src="assets/hub-workspace.jpg" width="1800" height="1065" alt="Agent Hub 真实工作区：树形资源管理器、Hub 对话、grass.zip 3D 预览与运行状态" decoding="async">
+            <span class="shot-zoom">查看原图 ↗</span>
+          </a>
+          <figcaption class="shot-caption">
+            <span><i></i>真实界面 · 本地工作台</span>
+            <span>资源管理器 / 会话 / 3D 预览</span>
+          </figcaption>
+        </figure>
+        <p class="stage-caption">截图来自本地 Hub；点击图片可看完整原图。</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="ticker" aria-label="支持的 Agent">
+    <div class="ticker-track">
+      <span class="ticker-item"><i></i>CLAUDE CODE <span>ANTHROPIC COMPATIBLE</span></span>
+      <span class="ticker-item"><i></i>CODEBUDDY <span>MULTI-ACCOUNT</span></span>
+      <span class="ticker-item"><i></i>DEEPSEEK HARNESS <span>REAL BALANCE</span></span>
+      <span class="ticker-item dim"><i></i>TRAE CLI <span>RESERVED</span></span>
+      <span class="ticker-item"><i></i>CUSTOM CLI <span>CLAUDE / TEXT</span></span>
+      <span class="ticker-item"><i></i>OPENAI COMPATIBLE <span>HTTP AGENT</span></span>
+    </div>
+  </div>
+
+  <section class="section modes-section" id="modes">
+    <div class="container">
+      <div class="section-head reveal">
+        <div>
+          <span class="head-index">01 / COLLABORATION</span>
+          <h2>同一个任务，<br>四种<em>协作方式</em>。</h2>
+        </div>
+        <p>不是把所有模型塞进一个聊天框，而是按任务选择合适的编排：一个 Agent 深做、多 Agent 对齐、按顺序接力，或主 Agent 汇总并行结果。</p>
+      </div>
+
+      <div class="mode-layout reveal" data-delay="1">
+        <div class="mode-tabs" role="tablist" aria-label="协作模式">
+          <button class="mode-tab" type="button" role="tab" id="tab-single" aria-controls="panel-single" aria-selected="true" data-mode="single">
+            <span class="tab-index">01</span>
+            <span class="tab-copy"><b>单聊</b><small>SINGLE · 深做</small></span>
+            <svg class="tab-arrow" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="mode-tab" type="button" role="tab" id="tab-broadcast" aria-controls="panel-broadcast" aria-selected="false" data-mode="broadcast" tabindex="-1">
+            <span class="tab-index">02</span>
+            <span class="tab-copy"><b>广播</b><small>BROADCAST · 对齐</small></span>
+            <svg class="tab-arrow" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="mode-tab" type="button" role="tab" id="tab-pipeline" aria-controls="panel-pipeline" aria-selected="false" data-mode="pipeline" tabindex="-1">
+            <span class="tab-index">03</span>
+            <span class="tab-copy"><b>流水线</b><small>PIPELINE · 接力</small></span>
+            <svg class="tab-arrow" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="mode-tab" type="button" role="tab" id="tab-parallel" aria-controls="panel-parallel" aria-selected="false" data-mode="parallel" tabindex="-1">
+            <span class="tab-index">04</span>
+            <span class="tab-copy"><b>并行</b><small>PARALLEL · 汇总</small></span>
+            <svg class="tab-arrow" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+
+        <div class="mode-stage">
+          <section class="mode-panel is-active" id="panel-single" role="tabpanel" aria-labelledby="tab-single">
+            <div class="panel-copy"><span class="p-num">01</span><div><h3>一个 Agent，把一件事做深。</h3><p>适合需要完整上下文、连续工具调用和单线程判断的任务。选择任意真实 Agent，进入直接、干净的对话。</p></div></div>
+            <div class="mode-diagram">
+              <div class="diagram-single">
+                <div class="d-node"><span class="d-avatar">YOU</span><b>你的任务</b><small>prompt + project context</small></div>
+                <span class="d-arrow"><span class="line"></span><span class="tri"></span></span>
+                <div class="d-node dark"><span class="d-avatar">CC</span><b>Claude Code</b><small>maas · spark-x2.6-4b</small></div>
+                <span class="d-arrow"><span class="line"></span><span class="tri"></span></span>
+                <div class="d-node"><span class="d-avatar">↳</span><b>可交付结果</b><small>text · tool · artifact</small></div>
+              </div>
+            </div>
+            <div class="mode-foot"><span class="mf-left"><i></i><b>1 个 Agent</b> · 低干扰 · 深上下文</span><span>single</span></div>
+          </section>
+
+          <section class="mode-panel" id="panel-broadcast" role="tabpanel" aria-labelledby="tab-broadcast">
+            <div class="panel-copy"><span class="p-num">02</span><div><h3>同一个 prompt，交给多个 Agent 对齐。</h3><p>把任务同时广播给多个 Agent，横向比较输出、模型风格和工具路径。适合方案评审、翻译对照与事实核验。</p></div></div>
+            <div class="mode-diagram">
+              <div class="diagram-broadcast">
+                <div class="broadcast-top"><div class="d-node"><span class="d-avatar">1x</span><b>同一个任务</b><small>shared prompt</small></div></div>
+                <div class="broadcast-grid">
+                  <div class="d-node mini dark"><span class="d-avatar">CC</span><b>Claude Code</b><small>output A</small></div>
+                  <div class="d-node mini"><span class="d-avatar">CB</span><b>CodeBuddy</b><small>output B</small></div>
+                  <div class="d-node mini"><span class="d-avatar">DS</span><b>DeepSeek</b><small>output C</small></div>
+                </div>
+              </div>
+            </div>
+            <div class="mode-foot"><span class="mf-left"><i></i><b>N 个 Agent</b> · 同题对比 · 独立回传</span><span>broadcast</span></div>
+          </section>
+
+          <section class="mode-panel" id="panel-pipeline" role="tabpanel" aria-labelledby="tab-pipeline">
+            <div class="panel-copy"><span class="p-num">03</span><div><h3>前一个的输出，就是下一个的输入。</h3><p>按顺序接力，把调研、实现、审查拆成清晰的阶段。每一步只关心自己的输入和产物，链路可追踪、可替换。</p></div></div>
+            <div class="mode-diagram">
+              <div class="diagram-pipeline">
+                <div class="d-node dark"><span class="d-avatar">01</span><b>Claude Code</b><small>调研 / 起草</small></div>
+                <span class="d-arrow"><span class="line"></span><span class="tri"></span></span>
+                <div class="d-node"><span class="d-avatar">02</span><b>DeepSeek Harness</b><small>实现 / 校验</small></div>
+                <span class="d-arrow"><span class="line"></span><span class="tri"></span></span>
+                <div class="d-node"><span class="d-avatar">03</span><b>CodeBuddy</b><small>审查 / 打包</small></div>
+                <span class="d-arrow"><span class="line"></span><span class="tri"></span></span>
+                <div class="d-node"><span class="d-avatar">✓</span><b>产物落盘</b><small>artifact</small></div>
+              </div>
+            </div>
+            <div class="mode-foot"><span class="mf-left"><i></i><b>顺序执行</b> · 阶段交接 · 失败可回放</span><span>pipeline</span></div>
+          </section>
+
+          <section class="mode-panel" id="panel-parallel" role="tabpanel" aria-labelledby="tab-parallel">
+            <div class="panel-copy"><span class="p-num">04</span><div><h3>主 Agent 定方向，子 Agent 并行补齐。</h3><p>第一位 Agent 作为主脑拆解任务，其余 Agent 并行处理子问题，最后回到主 Agent 汇总成一份结果。</p></div></div>
+            <div class="mode-diagram">
+              <div class="diagram-parallel">
+                <div class="parallel-top"><div class="d-node dark"><span class="d-avatar">MAIN</span><b>主 Agent</b><small>拆解 · 汇总</small></div></div>
+                <div class="parallel-grid">
+                  <div class="d-node mini"><span class="d-avatar">CB</span><b>子 Agent A</b><small>前端 / 视觉</small></div>
+                  <div class="d-node mini"><span class="d-avatar">DS</span><b>子 Agent B</b><small>数据 / 校验</small></div>
+                  <div class="d-node mini"><span class="d-avatar">CLI</span><b>子 Agent C</b><small>自定义 CLI</small></div>
+                </div>
+              </div>
+            </div>
+            <div class="mode-foot"><span class="mf-left"><i></i><b>1 主 + N 子</b> · 并行处理 · 单点汇总</span><span>parallel</span></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section proof-section" id="interface">
+    <div class="container">
+      <div class="section-head reveal">
+        <div>
+          <span class="head-index">02 / REAL INTERFACE</span>
+          <h2>不是示意图，<br>是<em>正在跑的 Hub</em>。</h2>
+        </div>
+        <p>同一张工作台里，资源管理器、会话、3D 预览、设置、项目记忆与 Git 同时在跑。<strong>下面全部是本机真实截图</strong>，点击任意一张查看原图。</p>
+      </div>
+
+      <div class="proof-gallery">
+        <figure class="proof-card proof-main reveal">
+          <a class="proof-media" href="assets/hub-workspace.jpg" target="_blank" rel="noopener" aria-label="打开 Agent Hub 主工作区真实截图原图">
+            <img src="assets/hub-workspace.jpg" width="1800" height="1065" alt="Agent Hub 真实工作区：树形资源管理器、Hub 对话、grass.zip 3D 预览与本地运行状态" decoding="async">
+            <span class="proof-badge">01 / REAL · 主工作区</span>
+          </a>
+          <figcaption class="proof-meta">
+            <span><b>项目 cs</b> · 本地 127.0.0.1</span>
+            <span>资源管理器 / 会话 / 3D 预览</span>
+          </figcaption>
+        </figure>
+
+        <figure class="proof-card proof-side reveal" data-delay="1">
+          <a class="proof-media" href="assets/hub-3d-preview.jpg" target="_blank" rel="noopener" aria-label="打开 grass.zip 3D 预览真实截图原图">
+            <img src="assets/hub-3d-preview.jpg" width="1600" height="925" alt="Agent Hub 中 grass.zip 的真实 3D 预览：绿色草地模型、6.7 MB、215,980 三角面" decoding="async">
+            <span class="proof-badge">02 / REAL · 3D 预览</span>
+          </a>
+          <figcaption class="proof-meta">
+            <span><b>grass.zip</b></span>
+            <span>6.7 MB · 215,980 三角面</span>
+          </figcaption>
+          <div class="proof-note">
+            <span class="pn-kicker">ZIP 内直接预览</span>
+            <p>无需先解压：ZIP 里的 glTF、bin 与贴图直接进入 3D 查看器，旋转、缩放、线框都在真实进程里完成。</p>
+          </div>
+        </figure>
+      </div>
+
+      <div class="proof-grid" aria-label="设置、项目记忆与 Git 管理真实截图">
+        <figure class="proof-card proof-option reveal" data-delay="1">
+          <a class="proof-media" href="assets/hub-agent-roster.jpg" target="_blank" rel="noopener" aria-label="打开 Agent 选择设置真实截图原图">
+            <img src="assets/hub-agent-roster.jpg" width="1800" height="1058" alt="Agent Hub 设置页：Agent 选择，勾选参与协作的 Agent 并配置顺序与模型" decoding="async">
+            <span class="proof-badge">03 / SETTINGS · AGENT</span>
+          </a>
+          <figcaption class="proof-meta">
+            <span><b>设置 · Agent 选择</b></span>
+            <span>顺序 / 模型 / Skills</span>
+          </figcaption>
+        </figure>
+
+        <figure class="proof-card proof-option reveal" data-delay="2">
+          <a class="proof-media" href="assets/hub-provider-routing.jpg" target="_blank" rel="noopener" aria-label="打开供应商接入真实截图原图">
+            <img src="assets/hub-provider-routing.jpg" width="1600" height="1205" alt="Agent Hub 设置页：供应商接入，管理 Claude Code、CodeBuddy 与自定义 CLI 的协议和账号" decoding="async">
+            <span class="proof-badge">04 / SETTINGS · PROVIDER</span>
+          </a>
+          <figcaption class="proof-meta">
+            <span><b>设置 · 供应商</b></span>
+            <span>协议 / Base URL / 账号</span>
+          </figcaption>
+        </figure>
+
+        <figure class="proof-card proof-option reveal" data-delay="1">
+          <a class="proof-media" href="assets/hub-project-memory.jpg" target="_blank" rel="noopener" aria-label="打开项目记忆设置真实截图原图">
+            <img src="assets/hub-project-memory.jpg" width="1800" height="1066" alt="Agent Hub 设置页：项目记忆，知识库、LLM Wiki 与项目 Agent 三层上下文" decoding="async">
+            <span class="proof-badge">05 / SETTINGS · MEMORY</span>
+          </a>
+          <figcaption class="proof-meta">
+            <span><b>项目记忆</b></span>
+            <span>知识库 / Wiki / Agent</span>
+          </figcaption>
+        </figure>
+
+        <figure class="proof-card proof-option reveal" data-delay="2">
+          <a class="proof-media" href="assets/hub-git-manager.jpg" target="_blank" rel="noopener" aria-label="打开 Git 管理真实截图原图">
+            <img src="assets/hub-git-manager.jpg" width="1800" height="1064" alt="Agent Hub Git 管理：本地与远程分支、工作区变更、暂存和提交" decoding="async">
+            <span class="proof-badge">06 / REAL · GIT</span>
+          </a>
+          <figcaption class="proof-meta">
+            <span><b>Git 管理</b></span>
+            <span>分支 / 变更 / 提交</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="capabilities">
+    <div class="container">
+      <div class="section-head reveal">
+        <div>
+          <span class="head-index">03 / CAPABILITIES</span>
+          <h2>不是聊天壳，<br>是一张<em>工作台</em>。</h2>
+        </div>
+        <p>Agent 只是入口。真正让任务落地的是上下文、终端、文件、Git 分支、账号与状态这一整套本地基础设施。</p>
+      </div>
+
+      <div class="bento">
+        <article class="feat feat-memory reveal">
+          <div class="feat-top"><span class="feat-kicker"><i></i>PROJECT MEMORY</span><span class="feat-number">01 / 06</span></div>
+          <h3>项目记忆，长在项目里。</h3>
+          <p>知识库、LLM Wiki、项目 Agent 各自独立，按项目检索与注入。上下文顺序固定：记忆 → 知识库片段 → Wiki 页面 → Agent 人格。</p>
+          <div class="knowledge-graph" aria-hidden="true">
+            <svg class="k-graph-svg" viewBox="0 0 600 198" preserveAspectRatio="none">
+              <path d="M300 99 C220 99 205 38 125 38"/>
+              <path d="M300 99 C390 99 405 42 488 42"/>
+              <path d="M300 99 C210 99 195 163 115 163"/>
+              <path d="M300 99 C388 99 410 158 505 158"/>
+              <circle cx="300" cy="99" r="44" fill="none" stroke="rgba(53,224,161,.20)" stroke-dasharray="2 6"/>
+            </svg>
+            <span class="k-node central"><span class="k-dot"></span>PROJECT 003 <small>16k budget</small></span>
+            <span class="k-node n1"><span class="k-dot"></span>记忆 <small>memory.md</small></span>
+            <span class="k-node n2"><span class="k-dot"></span>知识库 <small>4 docs</small></span>
+            <span class="k-node n3"><span class="k-dot"></span>LLM Wiki <small>12 pages</small></span>
+            <span class="k-node n4"><span class="k-dot"></span>项目 Agent <small>persona</small></span>
+          </div>
+          <div class="graph-tags">
+            <span class="graph-tag hot">BM25</span>
+            <span class="graph-tag hot">EMBEDDING</span>
+            <span class="graph-tag">CHUNK 800 / 100</span>
+            <span class="graph-tag">SOURCE TRACE</span>
+          </div>
+        </article>
+
+        <article class="feat feat-terminal reveal" data-delay="1">
+          <div class="feat-top"><span class="feat-kicker"><i></i>REAL TERMINAL</span><span class="feat-number">02 / 06</span></div>
+          <h3>真终端，不是假流式。</h3>
+          <p>会话框里直接跑 PowerShell PTY；Claude Code、CodeBuddy、DeepSeek Harness 与自定义 CLI 都有各自的真实进程。</p>
+          <div class="terminal-mock" aria-label="本地终端能力图示">
+            <div class="term-head"><span class="t-dot"></span><span class="t-title">PowerShell</span><span class="t-mode">PTY · local</span></div>
+            <div class="term-body">
+              <div class="term-line"><span class="t-prompt">PS&gt;</span><span class="t-cmd">node</span><span class="t-arg">server/index.js</span></div>
+              <div class="term-line"><span class="t-dim">→</span><span class="t-res">Hub listening on 127.0.0.1:7788</span></div>
+              <div class="term-line"><span class="t-prompt">PS&gt;</span><span class="t-cmd">git</span><span class="t-arg">status --short</span></div>
+              <div class="term-line"><span class="t-dim">→</span><span class="t-res">clean · 0 files changed</span></div>
+              <div class="term-line"><span class="t-prompt">PS&gt;</span><span class="term-caret"></span></div>
+            </div>
+          </div>
+          <div class="term-note"><i></i>node-pty + xterm.js · 多标签 · 独立 shell</div>
+        </article>
+
+        <article class="feat feat-preview reveal">
+          <div class="feat-top"><span class="feat-kicker"><i></i>FILE PREVIEW</span><span class="feat-number">03 / 06</span></div>
+          <h3>文件点开就能看。</h3>
+          <p>Word 保留分页与页眉页脚；3D 模型直接旋转缩放；ZIP 里的 glTF、bin 与贴图不需要先解压。</p>
+          <div class="preview-shot" aria-label="grass.zip 3D 文件预览实拍">
+            <a class="preview-shot-link" href="assets/hub-3d-preview.jpg" target="_blank" rel="noopener" aria-label="打开 grass.zip 3D 预览原图">
+              <img src="assets/hub-3d-preview.jpg" width="1600" height="925" alt="Agent Hub 中 grass.zip 的真实 3D 预览：绿色草地模型、6.7 MB、215,980 三角面" decoding="async">
+              <span class="preview-shot-tag">grass.zip · 3D</span>
+              <span class="preview-shot-zoom">查看原图 ↗</span>
+            </a>
+          </div>
+          <div class="preview-caption"><i></i>真实截图 · 100MB ZIP · 3 层嵌套 · 看门狗式内存释放</div>
+        </article>
+
+        <article class="feat feat-balance reveal" data-delay="1">
+          <div class="feat-top"><span class="feat-kicker"><i></i>TRUTHFUL STATE</span><span class="feat-number">04 / 06</span></div>
+          <h3>余额不说谎。</h3>
+          <p>只展示供应商真实账户余额。没有余额接口的模型就不显示，累计成本另算，不冒充余额。</p>
+          <div class="balance-stack" aria-label="余额显示规则">
+            <div class="ball-chip mint"><i class="ball-dot"></i><span class="ball-name">DeepSeek 余额</span><span class="ball-val">¥0.07</span></div>
+            <div class="ball-chip"><i class="ball-dot"></i><span class="ball-name">CodeBuddy 剩余积分</span><span class="ball-val">683.66</span></div>
+            <div class="ball-chip"><i class="ball-dot"></i><span class="ball-name">Claude Code · maas</span><span class="ball-val dim">无余额接口 → 隐藏</span></div>
+          </div>
+          <div class="balance-rule"><i></i>provider-aware · 成本与余额分离</div>
+        </article>
+
+        <article class="feat feat-local reveal" data-delay="2">
+          <div class="feat-top"><span class="feat-kicker"><i></i>LOCAL ONLY</span><span class="feat-number">05 / 06</span></div>
+          <h3>只在本机。</h3>
+          <p>默认只监听 127.0.0.1；配置、历史、知识库与缓存都在本机目录，不上传云端。</p>
+          <div class="local-address"><small>LISTEN ON</small><b>127.0.0.1<span>:7788</span></b></div>
+          <div class="local-rings" aria-hidden="true"><span></span><span></span><span></span><b>LOOPBACK</b></div>
+        </article>
+
+        <article class="feat feat-git reveal" id="git-workflow" data-delay="3">
+          <div class="feat-top"><span class="feat-kicker"><i></i>GIT WORKFLOW</span><span class="feat-number">06 / 06</span></div>
+          <div class="git-feature-layout">
+            <div class="git-copy">
+              <h3>分支，不再离开工作台。</h3>
+              <p>本地新建、切换、删除与合并；远程 origin 一键检出为跟踪分支。当前分支受保护，未合并分支由 Git 拒绝删除，合并冲突保留现场。</p>
+              <div class="git-tags">
+                <span class="git-tag on">LOCAL / REMOTE</span>
+                <span class="git-tag">MERGE --NO-EDIT</span>
+                <span class="git-tag">TRACK ORIGIN</span>
+                <span class="git-tag">CONFLICT STATE</span>
+              </div>
+            </div>
+            <div class="git-board" aria-hidden="true">
+              <div class="git-board-head">
+                <span class="git-board-branch">⑂ feature/ui ▾</span>
+                <span class="git-board-meta">3 LOCAL · 3 REMOTE</span>
+              </div>
+              <div class="git-board-sub">本地分支</div>
+              <div class="git-row current">
+                <span class="gr-name">main</span><span class="gr-tag">当前</span>
+                <span class="gr-actions">—</span>
+              </div>
+              <div class="git-row">
+                <span class="gr-name">feature/ui</span>
+                <span class="gr-actions">合并 · 切换 · 删除</span>
+              </div>
+              <div class="git-row">
+                <span class="gr-name">fix/preview</span>
+                <span class="gr-actions">合并 · 切换 · 删除</span>
+              </div>
+              <div class="git-board-sub">远程分支</div>
+              <div class="git-row">
+                <span class="gr-name">origin/feature/ui</span><span class="gr-tag">本地已存在</span>
+                <span class="gr-actions">检出 · 合并</span>
+              </div>
+              <div class="git-row">
+                <span class="gr-name">origin/main</span><span class="gr-tag">本地已存在</span>
+                <span class="gr-actions">检出 · 合并</span>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section pipeline-section" id="pipeline">
+    <div class="container">
+      <div class="pipeline-head reveal">
+        <div>
+          <span class="head-index">04 / UNDER THE HOOD</span>
+          <h2>从 prompt 到产物，<br>路径是<em>确定的</em>。</h2>
+        </div>
+        <p>前端只负责选择与呈现，真正的上下文拼装、Agent 调度和事件流都在本地 Node 服务里完成。每一步都有明确输入与输出。</p>
+      </div>
+
+      <div class="flow-steps reveal" data-delay="1" aria-label="任务执行流程">
+        <div class="flow-step"><span class="step-num">STEP 01</span><b>接收任务</b><p>对话方式、Agent、项目与权限先合并成一份运行请求。</p></div>
+        <div class="flow-step"><span class="step-num">STEP 02</span><b>拼装上下文</b><p>项目记忆、知识库命中、Wiki 页面与 Agent 人格按预算注入。</p></div>
+        <div class="flow-step"><span class="step-num">STEP 03</span><b>编排 Agent</b><p>单聊 / 广播 / 流水线 / 并行，按模型计划分配真实进程。</p></div>
+        <div class="flow-step"><span class="step-num">STEP 04</span><b>流式回传</b><p>chunk、tool、usage、permission 事件经 SSE 回到会话框。</p></div>
+        <div class="flow-step"><span class="step-num">STEP 05</span><b>产物落盘</b><p>结果、文件与运行元数据留在项目目录，随时复核与重放。</p></div>
+      </div>
+
+      <div class="pipeline-body reveal" data-delay="2">
+        <div class="code-card">
+          <div class="code-head"><span class="c-dot"></span><span class="c-file">POST /api/run</span><span class="c-lang">application/json</span></div>
+          <div class="code-body">
+<pre style="margin:0"><span class="c-com">// 一个请求，四种编排共用同一条链路</span>
+{
+  <span class="c-key">"mode"</span>: <span class="c-str">"pipeline"</span>,
+  <span class="c-key">"projectId"</span>: <span class="c-str">"proj-1795759802761"</span>,
+  <span class="c-key">"agents"</span>: [
+    { <span class="c-key">"id"</span>: <span class="c-str">"claude-code"</span>, <span class="c-key">"model"</span>: <span class="c-str">"spark-x2.6-4b"</span> },
+    { <span class="c-key">"id"</span>: <span class="c-str">"deepseek-harness"</span>, <span class="c-key">"model"</span>: <span class="c-str">"deepseek-chat"</span> },
+    { <span class="c-key">"id"</span>: <span class="c-str">"codebuddy"</span>, <span class="c-key">"model"</span>: <span class="c-str">"hy4flash-free"</span> }
+  ],
+  <span class="c-key">"prompt"</span>: <span class="c-str">"把项目说明整理成可交付页面"</span>,
+  <span class="c-key">"projectContext"</span>: { <span class="c-key">"memory"</span>: <span class="c-num">true</span>, <span class="c-key">"knowledge"</span>: <span class="c-num">true</span> }
+}</pre>
+          </div>
+        </div>
+
+        <div class="pipeline-side">
+          <div class="side-note accent">
+            <span class="sn-label">EVENT STREAM</span>
+            <b>SSE，而不是轮询。</b>
+            <p>每个 Agent 的 chunk、工具调用和 usage 都带任务与 Agent 标识，前端可以按 Agent 卡片精确归位。</p>
+            <div class="mini-pills"><span>task.agent.chunk</span><span>native.tool</span><span>usage</span><span>task.done</span></div>
+          </div>
+          <div class="side-note">
+            <span class="sn-label">RUNTIME</span>
+            <b>原生 Node + 浏览器。</b>
+            <p>后端无框架，前端无构建。Three.js、docx-preview 与 JSZip 按需动态加载，静止时不持续占 GPU。</p>
+            <div class="mini-pills"><span>SSE</span><span>PTY</span><span>BM25</span><span>Node</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section start-section" id="start">
+    <div class="container">
+      <div class="start-card reveal">
+        <div class="start-copy">
+          <span class="head-index">05 / QUICK START</span>
+          <h2>30 秒，<br>把它跑在自己电脑上。</h2>
+          <p>一个 Node 进程，一个本地端口。Agent 用你本机已经登录的 CLI，不需要把项目文件上传到任何第三方中转。</p>
+          <div class="start-actions">
+            <a class="btn btn-mint" href="http://127.0.0.1:7788" target="_blank" rel="noopener">打开本地工作台
+              <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+            <a class="btn btn-dark-ghost" href="#top">回到顶部
+              <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+          </div>
+          <div class="start-checklist">
+            <span><i></i>Node.js</span>
+            <span><i></i>Windows · macOS · Linux</span>
+            <span><i></i>仅本机访问</span>
+            <span><i></i>无需前端构建</span>
+          </div>
+        </div>
+
+        <div class="start-terminal" aria-label="启动命令">
+          <div class="term-head"><span class="t-dot"></span><span class="t-title">quick start</span><span class="t-mode">PowerShell</span></div>
+          <div class="term-body">
+            <div class="line"><span class="p">PS&gt;</span><span class="c">npm install</span></div>
+            <div class="line"><span class="p">PS&gt;</span><span class="c">node</span><span class="a">server/index.js</span></div>
+            <div class="line"><span class="d">→</span><span class="r">Hub listening on 127.0.0.1:7788</span></div>
+            <div class="line"><span class="p">PS&gt;</span><span class="cursor"></span></div>
+            <div class="copy-line"><span>2 COMMANDS · LOCAL ONLY</span><button class="copy-btn" type="button" data-copy="npm install&#10;node server/index.js">复制命令</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-main">
+    <a class="footer-brand" href="#top">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64"><rect x="9" y="9" width="19" height="19" rx="6" fill="#35e0a1"/><rect x="36" y="9" width="19" height="19" rx="6" fill="#f6f4ee"/><rect x="9" y="36" width="19" height="19" rx="6" fill="#f6f4ee"/><rect x="36" y="36" width="19" height="19" rx="6" fill="#35e0a1"/></svg>
+      </span>
+      <span><b>Agent Hub</b><small>LOCAL MULTI-AGENT WORKBENCH</small></span>
+    </a>
+    <nav class="footer-links" aria-label="底部导航">
+      <a href="#modes">协作方式</a>
+      <a href="#interface">真实界面</a>
+      <a href="#capabilities">能力</a>
+      <a href="#pipeline">工作链路</a>
+      <a href="#start">开始使用</a>
+    </nav>
+  </div>
+  <div class="container footer-meta">
+    <span>v0.1.0 · 2026 · BUILT FOR AGENTS, NOT CHATBOTS</span>
+    <span class="f-status"><i></i>LOCAL FIRST · 127.0.0.1</span>
+  </div>
+</footer>
+
+<script>
+/* ---------- 导航滚动态 ---------- */
+(() => {
+  const nav = document.getElementById('siteNav');
+  const onScroll = () => nav.classList.toggle('is-scrolled', window.scrollY > 18);
+  onScroll();
+  window.addEventListener('scroll', onScroll, { passive: true });
+})();
+
+/* ---------- 移动端导航开关 ---------- */
+(() => {
+  const nav = document.getElementById('siteNav');
+  const toggle = document.getElementById('navToggle');
+  if (!toggle) return;
+  const setOpen = (open) => {
+    nav.classList.toggle('nav-open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-label', open ? '收起导航' : '展开导航');
+  };
+  toggle.addEventListener('click', () => setOpen(!nav.classList.contains('nav-open')));
+  nav.querySelectorAll('.nav-links a').forEach((link) => {
+    link.addEventListener('click', () => setOpen(false));
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') setOpen(false);
+  });
+})();
+
+/* ---------- 协作模式切换 ---------- */
+(() => {
+  const tabs = [...document.querySelectorAll('.mode-tab')];
+  const panels = [...document.querySelectorAll('.mode-panel')];
+  const select = (mode, focus = false) => {
+    tabs.forEach((tab) => {
+      const active = tab.dataset.mode === mode;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      if (active && focus) tab.focus();
+    });
+    panels.forEach((panel) => {
+      const active = panel.id === 'panel-' + mode;
+      panel.classList.toggle('is-active', active);
+      panel.hidden = false;
+      panel.setAttribute('aria-hidden', String(!active));
+    });
+  };
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => select(tab.dataset.mode));
+    tab.addEventListener('keydown', (event) => {
+      const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'];
+      if (!keys.includes(event.key)) return;
+      event.preventDefault();
+      let next = index;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % tabs.length;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + tabs.length) % tabs.length;
+      if (event.key === 'Home') next = 0;
+      if (event.key === 'End') next = tabs.length - 1;
+      select(tabs[next].dataset.mode, true);
+    });
+  });
+  // 默认选中单聊，同时把其余面板标记为隐藏语义
+  panels.forEach((panel) => {
+    panel.setAttribute('aria-hidden', String(!panel.classList.contains('is-active')));
+  });
+})();
+
+/* ---------- 滚动进入 ---------- */
+(() => {
+  const items = [...document.querySelectorAll('.reveal')];
+  if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    items.forEach((item) => item.classList.add('is-visible'));
+    return;
+  }
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add('is-visible');
+      observer.unobserve(entry.target);
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+  items.forEach((item) => observer.observe(item));
+})();
+
+/* ---------- 复制命令 ---------- */
+(() => {
+  const copyText = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.cssText = 'position:fixed;opacity:0;left:-9999px';
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch {}
+      area.remove();
+      return ok;
+    }
+  };
+  document.querySelectorAll('[data-copy]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const text = button.dataset.copy.replace(/&#10;/g, '\n');
+      const ok = await copyText(text);
+      const previous = button.dataset.label || button.textContent;
+      if (ok) {
+        button.textContent = '已复制';
+        button.dataset.copied = 'true';
+        setTimeout(() => {
+          button.textContent = previous;
+          delete button.dataset.copied;
+        }, 1800);
+      } else {
+        button.textContent = '复制失败';
+        setTimeout(() => { button.textContent = previous; }, 1800);
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
+
